@@ -45,6 +45,7 @@ public class VisualsClient {
         Settings.load();
         Effects.init();
         WorldExtras.init();
+        SkyAndCombat.init();
         var modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(MENU));
         modBus.addListener((RegisterGuiOverlaysEvent e) -> e.registerAboveAll("hud",

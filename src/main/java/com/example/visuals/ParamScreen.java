@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 /** Ползунки для числовых настроек. */
 public class ParamScreen extends Screen {
     private final Screen parent;
+    private int page;
 
     public ParamScreen(Screen parent) {
         super(Component.literal("Параметры"));
@@ -20,7 +21,9 @@ public class ParamScreen extends Screen {
     protected void init() {
         int top = height / 2 - 90;
         int i = 0;
-        for (Param p : Param.values()) {
+        Param[] all = Param.values();
+        for (int n = page * 14; n < Math.min(all.length, page * 14 + 14); n++) {
+            Param p = all[n];
             int x = width / 2 - 154 + (i % 2) * 158;
             addRenderableWidget(new ParamSlider(x, top + (i / 2) * 22, p));
             i++;
@@ -28,9 +31,13 @@ public class ParamScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Сбросить"), b -> {
             for (Param p : Param.values()) p.value = p.def;
             rebuildWidgets();
-        }).bounds(width / 2 - 154, top + 158, 150, 20).build());
+        }).bounds(width / 2 - 154, top + 158, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Страница " + (page + 1) + "/2"), b -> {
+            page = 1 - page;
+            rebuildWidgets();
+        }).bounds(width / 2 - 50, top + 158, 100, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
-                .bounds(width / 2 + 4, top + 158, 150, 20).build());
+                .bounds(width / 2 + 54, top + 158, 100, 20).build());
     }
 
     @Override

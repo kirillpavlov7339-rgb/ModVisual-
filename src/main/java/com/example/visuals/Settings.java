@@ -10,7 +10,7 @@ import java.util.Properties;
 /** Что включено и какой цвет. Сохраняется в config/visuals.properties. */
 public class Settings {
     public enum Tab {
-        SCREEN("Экран"), PLAYER("Игрок"), WORLD("Мир"), CAMERA("Камера"), MENU("Меню");
+        SCREEN("Экран"), PLAYER("Игрок"), COMBAT("Бой"), WORLD("Мир"), SKY("Небо"), CAMERA("Камера"), MENU("Меню");
 
         public final String title;
 
@@ -25,7 +25,15 @@ public class Settings {
         VIGNETTE(Tab.SCREEN, "Виньетка урона"),
         FROST(Tab.SCREEN, "Иней при замерзании"),
         HEAT(Tab.SCREEN, "Тёплая дымка"),
-        PARTICLES(Tab.PLAYER, "Частицы удара"),
+        PARTICLES(Tab.COMBAT, "Частицы удара"),
+        SWING(Tab.COMBAT, "След меча"),
+        CRIT(Tab.COMBAT, "Вспышка крита"),
+        EMBERS(Tab.COMBAT, "Угольки с горящих"),
+        HAND_GLOW(Tab.PLAYER, "Свечение от предмета"),
+        SMOKE(Tab.WORLD, "Дым костра с ветром"),
+        AURORA(Tab.SKY, "Полярное сияние"),
+        AURORA_COLD(Tab.SKY, "Только в холодных биомах", false),
+        AURORA_ALWAYS(Tab.SKY, "Всегда, даже днём", false),
         CIRCLES(Tab.PLAYER, "Круги прыжка"),
         TRAIL(Tab.PLAYER, "Шлейф"),
         HAT(Tab.PLAYER, "Конусная шляпа"),
@@ -43,7 +51,8 @@ public class Settings {
         BLUR(Tab.MENU, "Размытие фона"),
         FONT(Tab.MENU, "HD-шрифт"),
         SOUNDS(Tab.MENU, "Звук наведения"),
-        RAINBOW(Tab.MENU, "Радужный цвет", false);
+        RAINBOW(Tab.MENU, "Радужный цвет", false),
+        ADAPTIVE(Tab.MENU, "Цвет по времени суток", false);
 
         public final Tab tab;
         public final String title;
@@ -78,7 +87,12 @@ public class Settings {
         ZOOM_SPEED("Скорость зума", 0.1f, 0.8f, 0.3f),
         FOOTPRINT_LIFE("Следы, секунд", 3, 40, 12),
         ANIM_TIME("Анимация меню, мс", 100, 400, 200),
-        HUD_ALPHA("Плотность панелей", 40, 230, 144);
+        HUD_ALPHA("Плотность панелей", 40, 230, 144),
+        AURORA_HEIGHT("Высота сияния", 25, 80, 45),
+        AURORA_BRIGHT("Яркость сияния", 30, 220, 120),
+        AURORA_SPEED("Скорость сияния", 0.2f, 3, 1),
+        AURORA_BANDS("Число лент", 1, 5, 3),
+        AURORA_PALETTE("Палитра сияния", 1, 3, 1);
 
         public final String title;
         public final float min, max, def;
@@ -99,6 +113,13 @@ public class Settings {
         if (Feature.RAINBOW.on) {
             float hue = (System.currentTimeMillis() % 6000) / 6000f;
             return java.awt.Color.HSBtoRGB(hue, 0.65f, 1) & 0xFFFFFF;
+        }
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (Feature.ADAPTIVE.on && level != null) {
+            long time = level.getDayTime() % 24000;
+            if (time >= 13500 && time < 22500) return 0x6688FF; // ночь
+            if (time >= 11500 || time < 1000) return 0xFFAA33;  // закат и рассвет
+            return 0x55FFCC;                                    // день
         }
         return COLORS[colorIndex];
     }

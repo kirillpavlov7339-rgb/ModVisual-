@@ -21,6 +21,7 @@ import java.util.function.Supplier;
 public class MenuScreen extends Screen {
     private static Tab tab = Tab.SCREEN;
     private long openedAt;
+    private float underline = -1;
 
     public MenuScreen() { super(Component.literal("Visuals")); }
 
@@ -39,7 +40,7 @@ public class MenuScreen extends Screen {
 
         int i = 0;
         for (Tab t : Tab.values()) {
-            addRenderableWidget(new FlatButton(left + 5 + i++ * 62, top + 20, 60,
+            addRenderableWidget(new FlatButton(left + 6 + i++ * 44, top + 20, 43,
                     () -> t.title, () -> tab == t, () -> {
                         tab = t;
                         rebuildWidgets();
@@ -83,6 +84,10 @@ public class MenuScreen extends Screen {
                     g, left + 259, top + 164, 50, look, 0, minecraft.player);
         }
         super.render(g, mouseX, mouseY, partialTick);
+        // Черта плавно переезжает под выбранную вкладку
+        float target = left + 6 + tab.ordinal() * 44;
+        underline = underline < 0 ? target : underline + (target - underline) * 0.25f;
+        g.fill((int) underline, top + 41, (int) underline + 43, top + 43, accent);
         g.pose().popPose();
     }
 
