@@ -1,0 +1,1 @@
+{ "providers": [ { "type": "ttf", "file": "visuals:hd.ttf", "size": 9.5, "oversample": 4 } ] }

@@ -1,6 +1,7 @@
 package com.example.visuals;
 
 import com.example.visuals.Settings.Feature;
+import com.example.visuals.Settings.Param;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
@@ -28,7 +29,6 @@ public class VisualsClient {
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Visuals");
 
     private static final int CIRCLE_LIFE = 20; // тиков
-    private static final int TRAIL_LENGTH = 30;
 
     private static class Circle {
         final Vec3 pos;
@@ -43,6 +43,8 @@ public class VisualsClient {
 
     public static void init() {
         Settings.load();
+        Effects.init();
+        WorldExtras.init();
         var modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(MENU));
         modBus.addListener((RegisterGuiOverlaysEvent e) -> e.registerAboveAll("hud",
@@ -76,7 +78,7 @@ public class VisualsClient {
         circles.removeIf(c -> c.age > CIRCLE_LIFE);
 
         trail.add(mc.player.position());
-        if (trail.size() > TRAIL_LENGTH) trail.remove(0);
+        while (trail.size() > (int) Param.TRAIL_LENGTH.value) trail.remove(0);
     }
 
     private static void onAttack(AttackEntityEvent e) {
@@ -107,7 +109,7 @@ public class VisualsClient {
                     mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ(),
                     mc.player.getDirection().getName());
             int w = Math.max(mc.font.width(pos), mc.font.width(fps)) + 10;
-            g.fill(4, 4, 4 + w, 28, 0x90000000);
+            g.fill(4, 4, 4 + w, 28, Settings.panel());
             g.fill(4, 4, 6, 28, accent);
             g.drawString(mc.font, fps, 10, 7, accent);
             g.drawString(mc.font, pos, 10, 17, 0xFFFFFFFF);
@@ -116,10 +118,11 @@ public class VisualsClient {
         if (Feature.CROSSHAIR.on && mc.options.getCameraType().isFirstPerson()) {
             int x = width / 2;
             int y = height / 2;
-            g.fill(x - 6, y, x - 2, y + 1, accent);
-            g.fill(x + 3, y, x + 7, y + 1, accent);
-            g.fill(x, y - 6, x + 1, y - 2, accent);
-            g.fill(x, y + 3, x + 1, y + 7, accent);
+            int len = Math.round(Param.CROSSHAIR_SIZE.value);
+            g.fill(x - 2 - len, y, x - 2, y + 1, accent);
+            g.fill(x + 3, y, x + 3 + len, y + 1, accent);
+            g.fill(x, y - 2 - len, x + 1, y - 2, accent);
+            g.fill(x, y + 3, x + 1, y + 3 + len, accent);
         }
 
         // Только цель под прицелом, сквозь стены не видно
@@ -128,7 +131,7 @@ public class VisualsClient {
             float ratio = Math.max(0, Math.min(1, shownHealth / target.getMaxHealth()));
             int x = width / 2 + 16;
             int y = height / 2 + 16;
-            g.fill(x, y, x + 120, y + 32, 0xA0000000);
+            g.fill(x, y, x + 120, y + 32, Settings.panel());
             g.fill(x, y, x + 120, y + 1, accent);
             g.drawString(mc.font, target.getDisplayName(), x + 5, y + 5, 0xFFFFFFFF);
             g.drawString(mc.font, String.format("%.1f HP", target.getHealth()), x + 5, y + 15, 0xFFAAAAAA);
@@ -148,7 +151,7 @@ public class VisualsClient {
     }
 
     private static void key(GuiGraphics g, int x, int y, int w, String text, boolean down) {
-        g.fill(x, y, x + w, y + 20, down ? (0xC0000000 | Settings.color()) : 0x90000000);
+        g.fill(x, y, x + w, y + 20, down ? (0xC0000000 | Settings.color()) : Settings.panel());
         g.drawCenteredString(Minecraft.getInstance().font, text, x + w / 2, y + 6, 0xFFFFFFFF);
     }
 
@@ -201,7 +204,7 @@ public class VisualsClient {
 
     private static void drawCircle(Matrix4f m, Circle c, float partialTick) {
         float progress = Math.min(1, (c.age + partialTick) / CIRCLE_LIFE);
-        double radius = 0.3 + progress * 1.2;
+        double radius = 0.3 + progress * Param.CIRCLE_SIZE.value;
         int alpha = (int) (200 * (1 - progress));
         BufferBuilder b = begin(VertexFormat.Mode.TRIANGLE_STRIP);
         for (int i = 0; i <= 48; i++) {
@@ -233,7 +236,7 @@ public class VisualsClient {
         vertex(b, m, top.x, top.y + 0.25, top.z, 220);
         for (int i = 0; i <= 48; i++) {
             double a = Math.PI * 2 * i / 48;
-            vertex(b, m, top.x + Math.cos(a) * 0.6, top.y, top.z + Math.sin(a) * 0.6, 90);
+            vertex(b, m, top.x + Math.cos(a) * Param.HAT_SIZE.value, top.y, top.z + Math.sin(a) * Param.HAT_SIZE.value, 90);
         }
         Tesselator.getInstance().end();
     }

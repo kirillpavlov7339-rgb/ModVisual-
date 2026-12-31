@@ -9,26 +9,102 @@ import java.util.Properties;
 
 /** Что включено и какой цвет. Сохраняется в config/visuals.properties. */
 public class Settings {
-    public enum Feature {
-        HUD("Инфо-панель"),
-        TARGET("Панель цели"),
-        KEYS("Клавиши WASD"),
-        CROSSHAIR("Свой прицел"),
-        PARTICLES("Частицы удара"),
-        CIRCLES("Круги прыжка"),
-        TRAIL("Шлейф"),
-        HAT("Конусная шляпа");
+    public enum Tab {
+        SCREEN("Экран"), PLAYER("Игрок"), WORLD("Мир"), CAMERA("Камера"), MENU("Меню");
 
         public final String title;
-        public boolean on = true;
 
-        Feature(String title) { this.title = title; }
+        Tab(String title) { this.title = title; }
+    }
+
+    public enum Feature {
+        HUD(Tab.SCREEN, "Инфо-панель"),
+        TARGET(Tab.SCREEN, "Панель цели"),
+        KEYS(Tab.SCREEN, "Клавиши WASD"),
+        CROSSHAIR(Tab.SCREEN, "Свой прицел"),
+        VIGNETTE(Tab.SCREEN, "Виньетка урона"),
+        FROST(Tab.SCREEN, "Иней при замерзании"),
+        HEAT(Tab.SCREEN, "Тёплая дымка"),
+        PARTICLES(Tab.PLAYER, "Частицы удара"),
+        CIRCLES(Tab.PLAYER, "Круги прыжка"),
+        TRAIL(Tab.PLAYER, "Шлейф"),
+        HAT(Tab.PLAYER, "Конусная шляпа"),
+        FOOTPRINTS(Tab.PLAYER, "Следы"),
+        BUFFS(Tab.PLAYER, "Кольцо эффектов"),
+        LEAVES(Tab.WORLD, "Падающие листья"),
+        STEAM(Tab.WORLD, "Пар в дождь"),
+        DUST(Tab.WORLD, "Пыль в пещерах"),
+        SPLASH(Tab.WORLD, "Брызги от предметов"),
+        CRAFT(Tab.WORLD, "Предметы на верстаке"),
+        TILT(Tab.CAMERA, "Наклон камеры"),
+        SHAKE(Tab.CAMERA, "Тряска от взрывов"),
+        ZOOM(Tab.CAMERA, "Зум (V)"),
+        SLOTS(Tab.MENU, "Подсветка слотов"),
+        BLUR(Tab.MENU, "Размытие фона"),
+        FONT(Tab.MENU, "HD-шрифт"),
+        SOUNDS(Tab.MENU, "Звук наведения"),
+        RAINBOW(Tab.MENU, "Радужный цвет", false);
+
+        public final Tab tab;
+        public final String title;
+        public final boolean def;
+        public boolean on;
+
+        Feature(Tab tab, String title) { this(tab, title, true); }
+
+        Feature(Tab tab, String title, boolean def) {
+            this.tab = tab;
+            this.title = title;
+            this.def = def;
+            this.on = def;
+        }
     }
 
     private static final int[] COLORS = {0x55FFFF, 0xFF55FF, 0x55FF55, 0xFFAA00, 0xFF5555, 0xFFFFFF};
     private static int colorIndex = 0;
 
-    public static int color() { return COLORS[colorIndex]; }
+    /** Числовые настройки: название, минимум, максимум, значение по умолчанию. */
+    public enum Param {
+        TILT_ANGLE("Наклон камеры", 0.5f, 6, 2),
+        SHAKE_POWER("Сила тряски", 0.5f, 6, 3),
+        ZOOM_LEVEL("Кратность зума", 1.5f, 8, 3.5f),
+        WORLD_DENSITY("Листья и пар, %", 25, 200, 100),
+        VIGNETTE_HEALTH("Виньетка от HP, %", 10, 80, 35),
+        VIGNETTE_ALPHA("Яркость виньетки", 40, 220, 130),
+        CIRCLE_SIZE("Размер кругов", 0.5f, 3, 1.2f),
+        TRAIL_LENGTH("Длина шлейфа", 10, 80, 30),
+        HAT_SIZE("Размер шляпы", 0.3f, 1.2f, 0.6f),
+        CROSSHAIR_SIZE("Длина прицела", 2, 10, 4),
+        ZOOM_SPEED("Скорость зума", 0.1f, 0.8f, 0.3f),
+        FOOTPRINT_LIFE("Следы, секунд", 3, 40, 12),
+        ANIM_TIME("Анимация меню, мс", 100, 400, 200),
+        HUD_ALPHA("Плотность панелей", 40, 230, 144);
+
+        public final String title;
+        public final float min, max, def;
+        public float value;
+
+        Param(String title, float min, float max, float def) {
+            this.title = title;
+            this.min = min;
+            this.max = max;
+            this.def = def;
+            this.value = def;
+        }
+
+        public void set(float v) { value = Math.max(min, Math.min(max, v)); }
+    }
+
+    public static int color() {
+        if (Feature.RAINBOW.on) {
+            float hue = (System.currentTimeMillis() % 6000) / 6000f;
+            return java.awt.Color.HSBtoRGB(hue, 0.65f, 1) & 0xFFFFFF;
+        }
+        return COLORS[colorIndex];
+    }
+
+    /** Цвет фона панелей с выбранной прозрачностью. */
+    public static int panel() { return (int) Param.HUD_ALPHA.value << 24; }
 
     public static void nextColor() { colorIndex = (colorIndex + 1) % COLORS.length; }
 
@@ -40,7 +116,10 @@ public class Settings {
         try (var in = Files.newInputStream(file())) {
             p.load(in);
             for (Feature f : Feature.values()) {
-                f.on = Boolean.parseBoolean(p.getProperty(f.name(), "true"));
+                f.on = Boolean.parseBoolean(p.getProperty(f.name(), Boolean.toString(f.def)));
+            }
+            for (Param param : Param.values()) {
+                param.set(Float.parseFloat(p.getProperty(param.name(), Float.toString(param.def))));
             }
             colorIndex = Math.floorMod(Integer.parseInt(p.getProperty("color", "0")), COLORS.length);
         } catch (IOException | NumberFormatException e) {
@@ -51,6 +130,7 @@ public class Settings {
     public static void save() {
         Properties p = new Properties();
         for (Feature f : Feature.values()) p.setProperty(f.name(), Boolean.toString(f.on));
+        for (Param param : Param.values()) p.setProperty(param.name(), Float.toString(param.value));
         p.setProperty("color", Integer.toString(colorIndex));
         try (var out = Files.newOutputStream(file())) {
             p.store(out, "Visuals");
