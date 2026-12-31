@@ -25,12 +25,17 @@ public class Settings {
         VIGNETTE(Tab.SCREEN, "Виньетка урона"),
         FROST(Tab.SCREEN, "Иней при замерзании"),
         HEAT(Tab.SCREEN, "Тёплая дымка"),
+        WATERMARK(Tab.SCREEN, "Плашка сверху"),
+        ACTIVE_LIST(Tab.SCREEN, "Список функций"),
+        HUD_SWAY(Tab.SCREEN, "Инерция HUD"),
         PARTICLES(Tab.COMBAT, "Частицы удара"),
         SWING(Tab.COMBAT, "След меча"),
         CRIT(Tab.COMBAT, "Вспышка крита"),
         EMBERS(Tab.COMBAT, "Угольки с горящих"),
         HAND_GLOW(Tab.PLAYER, "Свечение от предмета"),
         SMOKE(Tab.WORLD, "Дым костра с ветром"),
+        RIPPLE(Tab.WORLD, "Рябь на воде"),
+        GLASS_LIGHT(Tab.WORLD, "Блики витражей"),
         AURORA(Tab.SKY, "Полярное сияние"),
         AURORA_COLD(Tab.SKY, "Только в холодных биомах", false),
         AURORA_ALWAYS(Tab.SKY, "Всегда, даже днём", false),
@@ -52,7 +57,7 @@ public class Settings {
         FONT(Tab.MENU, "HD-шрифт"),
         SOUNDS(Tab.MENU, "Звук наведения"),
         RAINBOW(Tab.MENU, "Радужный цвет", false),
-        ADAPTIVE(Tab.MENU, "Цвет по времени суток", false);
+        ADAPTIVE(Tab.MENU, "Цвет по миру", false);
 
         public final Tab tab;
         public final String title;
@@ -69,7 +74,7 @@ public class Settings {
         }
     }
 
-    private static final int[] COLORS = {0x55FFFF, 0xFF55FF, 0x55FF55, 0xFFAA00, 0xFF5555, 0xFFFFFF};
+    private static final int[] COLORS = {0x3B9CFF, 0x55FFFF, 0xFF55FF, 0x55FF55, 0xFFAA00, 0xFF5555, 0xFFFFFF};
     private static int colorIndex = 0;
 
     /** Числовые настройки: название, минимум, максимум, значение по умолчанию. */
@@ -116,6 +121,12 @@ public class Settings {
         }
         var level = net.minecraft.client.Minecraft.getInstance().level;
         if (Feature.ADAPTIVE.on && level != null) {
+            var player = net.minecraft.client.Minecraft.getInstance().player;
+            if (player != null) {
+                float temperature = level.getBiome(player.blockPosition()).value().getBaseTemperature();
+                if (temperature < 0.3f) return 0x99DDFF;  // холодный биом
+                if (temperature >= 1.5f) return 0xFFB050; // жаркий биом
+            }
             long time = level.getDayTime() % 24000;
             if (time >= 13500 && time < 22500) return 0x6688FF; // ночь
             if (time >= 11500 || time < 1000) return 0xFFAA33;  // закат и рассвет
