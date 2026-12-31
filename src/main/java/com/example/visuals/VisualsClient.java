@@ -1,0 +1,240 @@
+package com.example.visuals;
+
+import com.example.visuals.Settings.Feature;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.*;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.*;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class VisualsClient {
+    private static final KeyMapping MENU = new KeyMapping("Меню Visuals",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, "Visuals");
+
+    private static final int CIRCLE_LIFE = 20; // тиков
+    private static final int TRAIL_LENGTH = 30;
+
+    private static class Circle {
+        final Vec3 pos;
+        int age;
+        Circle(Vec3 pos) { this.pos = pos; }
+    }
+
+    private static final List<Circle> circles = new ArrayList<>();
+    private static final List<Vec3> trail = new ArrayList<>();
+    private static boolean wasOnGround = true;
+    private static float shownHealth = 0;
+
+    public static void init() {
+        Settings.load();
+        var modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(MENU));
+        modBus.addListener((RegisterGuiOverlaysEvent e) -> e.registerAboveAll("hud",
+                (gui, g, partialTick, width, height) -> drawScreen(g, width, height)));
+
+        MinecraftForge.EVENT_BUS.addListener(VisualsClient::onTick);
+        MinecraftForge.EVENT_BUS.addListener(VisualsClient::onAttack);
+        MinecraftForge.EVENT_BUS.addListener(VisualsClient::onWorldRender);
+        MinecraftForge.EVENT_BUS.addListener(VisualsClient::onVanillaOverlay);
+    }
+
+    private static void onTick(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        while (MENU.consumeClick()) mc.setScreen(new MenuScreen());
+
+        if (mc.player == null) {
+            circles.clear();
+            trail.clear();
+            return;
+        }
+        if (mc.isPaused()) return;
+
+        boolean onGround = mc.player.onGround();
+        if (wasOnGround && !onGround && mc.player.getDeltaMovement().y > 0) {
+            circles.add(new Circle(mc.player.position()));
+        }
+        wasOnGround = onGround;
+
+        circles.forEach(c -> c.age++);
+        circles.removeIf(c -> c.age > CIRCLE_LIFE);
+
+        trail.add(mc.player.position());
+        if (trail.size() > TRAIL_LENGTH) trail.remove(0);
+    }
+
+    private static void onAttack(AttackEntityEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!Feature.PARTICLES.on || e.getEntity() != mc.player) return;
+        mc.particleEngine.createTrackingEmitter(e.getTarget(), ParticleTypes.ENCHANTED_HIT);
+        mc.particleEngine.createTrackingEmitter(e.getTarget(), ParticleTypes.CRIT);
+    }
+
+    private static void onVanillaOverlay(RenderGuiOverlayEvent.Pre e) {
+        if (Feature.CROSSHAIR.on
+                && Minecraft.getInstance().options.getCameraType().isFirstPerson()
+                && e.getOverlay() == VanillaGuiOverlay.CROSSHAIR.type()) {
+            e.setCanceled(true);
+        }
+    }
+
+    // ---------- Элементы на экране ----------
+
+    private static void drawScreen(GuiGraphics g, int width, int height) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.options.hideGui || mc.options.renderDebug) return;
+        int accent = 0xFF000000 | Settings.color();
+
+        if (Feature.HUD.on) {
+            String fps = "FPS " + mc.fpsString.split(" ")[0];
+            String pos = String.format("XYZ %d %d %d  %s",
+                    mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ(),
+                    mc.player.getDirection().getName());
+            int w = Math.max(mc.font.width(pos), mc.font.width(fps)) + 10;
+            g.fill(4, 4, 4 + w, 28, 0x90000000);
+            g.fill(4, 4, 6, 28, accent);
+            g.drawString(mc.font, fps, 10, 7, accent);
+            g.drawString(mc.font, pos, 10, 17, 0xFFFFFFFF);
+        }
+
+        if (Feature.CROSSHAIR.on && mc.options.getCameraType().isFirstPerson()) {
+            int x = width / 2;
+            int y = height / 2;
+            g.fill(x - 6, y, x - 2, y + 1, accent);
+            g.fill(x + 3, y, x + 7, y + 1, accent);
+            g.fill(x, y - 6, x + 1, y - 2, accent);
+            g.fill(x, y + 3, x + 1, y + 7, accent);
+        }
+
+        // Только цель под прицелом, сквозь стены не видно
+        if (Feature.TARGET.on && mc.crosshairPickEntity instanceof LivingEntity target && !target.isInvisible()) {
+            shownHealth += (target.getHealth() - shownHealth) * 0.15f;
+            float ratio = Math.max(0, Math.min(1, shownHealth / target.getMaxHealth()));
+            int x = width / 2 + 16;
+            int y = height / 2 + 16;
+            g.fill(x, y, x + 120, y + 32, 0xA0000000);
+            g.fill(x, y, x + 120, y + 1, accent);
+            g.drawString(mc.font, target.getDisplayName(), x + 5, y + 5, 0xFFFFFFFF);
+            g.drawString(mc.font, String.format("%.1f HP", target.getHealth()), x + 5, y + 15, 0xFFAAAAAA);
+            g.fill(x + 5, y + 26, x + 115, y + 29, 0xFF404040);
+            g.fill(x + 5, y + 26, x + 5 + (int) (110 * ratio), y + 29, accent);
+        }
+
+        if (Feature.KEYS.on) {
+            int x = 6;
+            int y = height - 80;
+            key(g, x + 22, y, 20, "W", mc.options.keyUp.isDown());
+            key(g, x, y + 22, 20, "A", mc.options.keyLeft.isDown());
+            key(g, x + 22, y + 22, 20, "S", mc.options.keyDown.isDown());
+            key(g, x + 44, y + 22, 20, "D", mc.options.keyRight.isDown());
+            key(g, x, y + 44, 64, "SPACE", mc.options.keyJump.isDown());
+        }
+    }
+
+    private static void key(GuiGraphics g, int x, int y, int w, String text, boolean down) {
+        g.fill(x, y, x + w, y + 20, down ? (0xC0000000 | Settings.color()) : 0x90000000);
+        g.drawCenteredString(Minecraft.getInstance().font, text, x + w / 2, y + 6, 0xFFFFFFFF);
+    }
+
+    // ---------- Эффекты в мире ----------
+
+    private static void onWorldRender(RenderLevelStageEvent e) {
+        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+
+        PoseStack pose = e.getPoseStack();
+        Vec3 cam = e.getCamera().getPosition();
+        pose.pushPose();
+        pose.translate(-cam.x, -cam.y, -cam.z);
+        Matrix4f m = pose.last().pose();
+
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.disableCull();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        if (Feature.CIRCLES.on) {
+            for (Circle c : circles) drawCircle(m, c, e.getPartialTick());
+        }
+        if (Feature.TRAIL.on) drawTrail(m);
+        if (Feature.HAT.on && !mc.options.getCameraType().isFirstPerson() && !mc.player.isInvisible()) {
+            drawHat(m, mc.player.getPosition(e.getPartialTick()).add(0, mc.player.getBbHeight() + 0.05, 0));
+        }
+
+        RenderSystem.enableCull();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableBlend();
+        pose.popPose();
+    }
+
+    private static BufferBuilder begin(VertexFormat.Mode mode) {
+        BufferBuilder b = Tesselator.getInstance().getBuilder();
+        b.begin(mode, DefaultVertexFormat.POSITION_COLOR);
+        return b;
+    }
+
+    private static void vertex(BufferBuilder b, Matrix4f m, double x, double y, double z, int alpha) {
+        int c = Settings.color();
+        b.vertex(m, (float) x, (float) y, (float) z)
+                .color((c >> 16) & 255, (c >> 8) & 255, c & 255, alpha)
+                .endVertex();
+    }
+
+    private static void drawCircle(Matrix4f m, Circle c, float partialTick) {
+        float progress = Math.min(1, (c.age + partialTick) / CIRCLE_LIFE);
+        double radius = 0.3 + progress * 1.2;
+        int alpha = (int) (200 * (1 - progress));
+        BufferBuilder b = begin(VertexFormat.Mode.TRIANGLE_STRIP);
+        for (int i = 0; i <= 48; i++) {
+            double a = Math.PI * 2 * i / 48;
+            double cos = Math.cos(a);
+            double sin = Math.sin(a);
+            vertex(b, m, c.pos.x + cos * radius, c.pos.y + 0.02, c.pos.z + sin * radius, alpha);
+            vertex(b, m, c.pos.x + cos * (radius - 0.15), c.pos.y + 0.02, c.pos.z + sin * (radius - 0.15), 0);
+        }
+        Tesselator.getInstance().end();
+    }
+
+    private static void drawTrail(Matrix4f m) {
+        // Последнюю точку не рисуем, чтобы шлейф не перекрывал камеру
+        int count = trail.size() - 1;
+        if (count < 2) return;
+        BufferBuilder b = begin(VertexFormat.Mode.TRIANGLE_STRIP);
+        for (int i = 0; i < count; i++) {
+            Vec3 p = trail.get(i);
+            int alpha = 140 * i / count;
+            vertex(b, m, p.x, p.y + 0.1, p.z, alpha);
+            vertex(b, m, p.x, p.y + 0.6, p.z, alpha);
+        }
+        Tesselator.getInstance().end();
+    }
+
+    private static void drawHat(Matrix4f m, Vec3 top) {
+        BufferBuilder b = begin(VertexFormat.Mode.TRIANGLE_FAN);
+        vertex(b, m, top.x, top.y + 0.25, top.z, 220);
+        for (int i = 0; i <= 48; i++) {
+            double a = Math.PI * 2 * i / 48;
+            vertex(b, m, top.x + Math.cos(a) * 0.6, top.y, top.z + Math.sin(a) * 0.6, 90);
+        }
+        Tesselator.getInstance().end();
+    }
+}
