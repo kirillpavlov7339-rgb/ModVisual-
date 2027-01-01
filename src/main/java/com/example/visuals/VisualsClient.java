@@ -48,6 +48,10 @@ public class VisualsClient {
         SkyAndCombat.init();
         Overlay.init();
         Extras.init();
+        Optimizer.init();
+        SkyColor.init();
+        Hotbar.init();
+        HomeScreen.init();
         var modBus = FMLJavaModLoadingContext.get().getModEventBus();
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(MENU));
         modBus.addListener((RegisterGuiOverlaysEvent e) -> e.registerAboveAll("hud",
@@ -80,6 +84,17 @@ public class VisualsClient {
         circles.forEach(c -> c.age++);
         circles.removeIf(c -> c.age > CIRCLE_LIFE);
 
+        // Души появляются за спиной, когда игрок бежит
+        if (Feature.SPIRITS.on && !mc.options.getCameraType().isFirstPerson()
+                && mc.player.getDeltaMovement().horizontalDistanceSqr() > 0.005
+                && mc.player.tickCount % 3 == 0) {
+            var random = mc.level.random;
+            mc.level.addParticle(net.minecraft.core.particles.ParticleTypes.SOUL,
+                    mc.player.getX() + (random.nextDouble() - 0.5) * 0.8,
+                    mc.player.getY() + random.nextDouble() * 1.4,
+                    mc.player.getZ() + (random.nextDouble() - 0.5) * 0.8, 0, 0.02, 0);
+        }
+
         trail.add(mc.player.position());
         while (trail.size() > (int) Param.TRAIL_LENGTH.value) trail.remove(0);
     }
@@ -111,11 +126,11 @@ public class VisualsClient {
             String pos = String.format("XYZ %d %d %d  %s",
                     mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ(),
                     mc.player.getDirection().getName());
-            int w = Math.max(mc.font.width(pos), mc.font.width(fps)) + 10;
+            int w = Math.max(mc.font.width(Ui.text(pos)), mc.font.width(Ui.text(fps))) + 10;
             g.fill(4, 4, 4 + w, 28, Settings.panel());
             g.fill(4, 4, 6, 28, accent);
-            g.drawString(mc.font, fps, 10, 7, accent);
-            g.drawString(mc.font, pos, 10, 17, 0xFFFFFFFF);
+            g.drawString(mc.font, Ui.text(fps), 10, 7, accent);
+            g.drawString(mc.font, Ui.text(pos), 10, 17, 0xFFFFFFFF);
         }
 
         if (Feature.CROSSHAIR.on && mc.options.getCameraType().isFirstPerson()) {
@@ -136,8 +151,8 @@ public class VisualsClient {
             int y = height / 2 + 16;
             g.fill(x, y, x + 120, y + 32, Settings.panel());
             g.fill(x, y, x + 120, y + 1, accent);
-            g.drawString(mc.font, target.getDisplayName(), x + 5, y + 5, 0xFFFFFFFF);
-            g.drawString(mc.font, String.format("%.1f HP", target.getHealth()), x + 5, y + 15, 0xFFAAAAAA);
+            g.drawString(mc.font, Ui.text(target.getDisplayName().getString()), x + 5, y + 5, 0xFFFFFFFF);
+            g.drawString(mc.font, Ui.text(String.format("%.1f HP", target.getHealth())), x + 5, y + 15, 0xFFAAAAAA);
             g.fill(x + 5, y + 26, x + 115, y + 29, 0xFF404040);
             g.fill(x + 5, y + 26, x + 5 + (int) (110 * ratio), y + 29, accent);
         }
@@ -155,7 +170,7 @@ public class VisualsClient {
 
     private static void key(GuiGraphics g, int x, int y, int w, String text, boolean down) {
         g.fill(x, y, x + w, y + 20, down ? (0xC0000000 | Settings.color()) : Settings.panel());
-        g.drawCenteredString(Minecraft.getInstance().font, text, x + w / 2, y + 6, 0xFFFFFFFF);
+        g.drawCenteredString(Minecraft.getInstance().font, Ui.text(text), x + w / 2, y + 6, 0xFFFFFFFF);
     }
 
     // ---------- Эффекты в мире ----------

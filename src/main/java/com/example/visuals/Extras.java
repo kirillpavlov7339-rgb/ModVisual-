@@ -69,6 +69,7 @@ public class Extras {
     private static boolean moves(NamedGuiOverlay overlay) {
         String id = overlay.id().toString();
         return id.equals("visuals:hud") || id.equals("visuals:overlay")
+                || id.equals("visuals:hotbar")
                 || overlay == VanillaGuiOverlay.HOTBAR.type()
                 || overlay == VanillaGuiOverlay.PLAYER_HEALTH.type()
                 || overlay == VanillaGuiOverlay.FOOD_LEVEL.type();
@@ -96,7 +97,7 @@ public class Extras {
         lastPitch = pitch;
 
         ripple(mc);
-        if (ticks % 20 == 0) findGlints(mc);
+        if (ticks % 40 == 0) findGlints(mc);
     }
 
     private static void ripple(Minecraft mc) {

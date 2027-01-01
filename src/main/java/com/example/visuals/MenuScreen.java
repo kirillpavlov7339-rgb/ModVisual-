@@ -26,17 +26,17 @@ public class MenuScreen extends Screen {
     private long openedAt;
     private float scroll, shownScroll, marker = -1;
     private Object hovered;
-    private int left, top, panelWidth, panelHeight;
+    // Меню рисуется в своих координатах 400x236, затем масштабируется и сдвигается
+    private static final int left = 0, top = 0, panelWidth = 400, panelHeight = 236;
+    private float scale = 1, originX, originY;
+    private boolean dragging;
 
     public MenuScreen() { super(Component.literal("Visuals")); }
 
     @Override
     protected void init() {
         if (openedAt == 0) openedAt = System.currentTimeMillis();
-        panelWidth = Math.min(400, width - 12);
-        panelHeight = Math.min(236, height - 8);
-        left = (width - panelWidth) / 2;
-        top = (height - panelHeight) / 2;
+        place();
 
         search = new EditBox(font, left + panelWidth - 138, top + 10, 126, 12, Component.literal("Поиск"));
         search.setBordered(false);
@@ -50,6 +50,22 @@ public class MenuScreen extends Screen {
 
     @Override
     public void tick() { search.tick(); }
+
+    // Масштаб и положение с учётом перетаскивания; шапка не уходит за экран
+    private void place() {
+        scale = Math.min(Param.MENU_SCALE.value / 100,
+                Math.min((width - 8f) / panelWidth, (height - 8f) / panelHeight));
+        float centerX = (width - panelWidth * scale) / 2;
+        float centerY = (height - panelHeight * scale) / 2;
+        originX = Math.max(0, Math.min(width - panelWidth * scale, centerX + Settings.menuX));
+        originY = Math.max(0, Math.min(height - 30 * scale, centerY + Settings.menuY));
+        Settings.menuX = originX - centerX;
+        Settings.menuY = originY - centerY;
+    }
+
+    private double localX(double x) { return (x - originX) / scale; }
+
+    private double localY(double y) { return (y - originY) / scale; }
 
     private List<Feature> visible() {
         List<Feature> list = new ArrayList<>();
@@ -68,7 +84,7 @@ public class MenuScreen extends Screen {
     private int gridWidth() { return panelWidth - 98; }
     private int gridHeight() { return panelHeight - 62; }
     private int cardWidth() { return (gridWidth() - 6) / 2; }
-    private int tabY(int i) { return top + 40 + i * 21; }
+    private int tabY(int i) { return top + 40 + i * 19; }
     private int bottomY() { return top + panelHeight - 40; }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {
@@ -85,36 +101,35 @@ public class MenuScreen extends Screen {
         int accent = 0xFF000000 | Settings.color();
         Object nowHovered = null;
 
-        g.fill(0, 0, width, height, (int) (eased * 70) << 24 | 0x081020);
+        place();
         g.pose().pushPose();
-        g.pose().translate(0, slide, 0);
-        int my = mouseY - slide;
+        g.pose().translate(originX, originY + slide, 0);
+        g.pose().scale(scale, scale, 1);
+        mouseX = (int) localX(mouseX);
+        int my = (int) localY(mouseY - slide);
 
         // Шапка
         Ui.glass(g, left, top, panelWidth, 30);
         Ui.round(g, left + 8, top + 6, 18, 18, 5, accent);
         Ui.draw(g, "V", left + 14, top + 11, 10, 1, 0xFFFFFFFF);
         Ui.draw(g, "Visuals", left + 32, top + 11, 80, 1.1f, 0xFFFFFFFF);
-        Ui.round(g, left + panelWidth - 144, top + 6, 136, 18, 5, 0x80081430);
+        Ui.round(g, left + panelWidth - 144, top + 6, 136, 18, 5, 0x14FFFFFF);
         if (query.isEmpty() && !search.isFocused()) {
-            Ui.draw(g, "Поиск...", left + panelWidth - 136, top + 11, 100, 0.9f, 0xFF7F93B8);
+            Ui.draw(g, "Поиск...", left + panelWidth - 136, top + 11, 100, 0.9f, 0xFF6B6B75);
         }
 
         // Категории
         Ui.glass(g, left, top + 34, 86, panelHeight - 34);
         float target = tabY(tab.ordinal());
         marker = marker < 0 ? target : marker + (target - marker) * 0.3f;
-        Ui.round(g, left + 4, (int) marker, 78, 19, 5, (Settings.color() & 0xFFFFFF) | 0x50000000);
-        g.fill(left + 4, (int) marker + 4, left + 6, (int) marker + 15, accent);
+        Ui.round(g, left + 4, (int) marker, 78, 17, 5, (Settings.color() & 0xFFFFFF) | 0x50000000);
+        g.fill(left + 4, (int) marker + 4, left + 6, (int) marker + 13, accent);
         for (Tab item : Tab.values()) {
             int y = tabY(item.ordinal());
-            boolean over = inside(mouseX, my, left + 4, y, 78, 19);
+            boolean over = inside(mouseX, my, left + 4, y, 78, 17);
             if (over) nowHovered = item;
-            int count = 0;
-            for (Feature f : Feature.values()) if (f.tab == item) count++;
-            Ui.draw(g, item.title, left + 11, y + 6, 54, 0.9f,
-                    item == tab || over ? 0xFFFFFFFF : 0xFFAFC2E8);
-            Ui.draw(g, String.valueOf(count), left + 70, y + 6, 12, 0.8f, 0xFF7F93B8);
+            Ui.draw(g, item.title, left + 11, y + 5, 66, 0.9f,
+                    item == tab || over ? 0xFFFFFFFF : 0xFFA1A1AA);
         }
         button(g, left + 4, bottomY(), "Цвет", mouseX, my);
         button(g, left + 4, bottomY() + 19, "Параметры", mouseX, my);
@@ -123,7 +138,7 @@ public class MenuScreen extends Screen {
         Ui.glass(g, left + 86 + 2, top + 34, panelWidth - 88, panelHeight - 34);
         Ui.draw(g, query.isEmpty() ? tab.title : "Поиск", gridX() + 2, top + 40, 120, 1.3f, 0xFFFFFFFF);
         int filterX = left + panelWidth - 108;
-        Ui.round(g, filterX, top + 38, 102, 15, 5, 0x80081430);
+        Ui.round(g, filterX, top + 38, 102, 15, 5, 0x14FFFFFF);
         Ui.round(g, onlyEnabled ? filterX + 34 : filterX, top + 38, onlyEnabled ? 68 : 34, 15, 5,
                 (Settings.color() & 0xFFFFFF) | 0x70000000);
         Ui.draw(g, "Все", filterX + 10, top + 42, 20, 0.85f, 0xFFFFFFFF);
@@ -136,7 +151,9 @@ public class MenuScreen extends Screen {
         scroll = Math.max(0, Math.min(max, scroll));
         shownScroll += (scroll - shownScroll) * 0.3f;
 
-        g.enableScissor(gridX(), gridY() + slide, gridX() + gridWidth(), gridY() + gridHeight() + slide);
+        g.enableScissor((int) (originX + gridX() * scale), (int) (originY + slide + gridY() * scale),
+                (int) (originX + (gridX() + gridWidth()) * scale),
+                (int) (originY + slide + (gridY() + gridHeight()) * scale));
         for (int i = 0; i < list.size(); i++) {
             Feature f = list.get(i);
             int x = gridX() + (i % 2) * (cardWidth() + 6);
@@ -144,10 +161,11 @@ public class MenuScreen extends Screen {
             boolean over = inside(mouseX, my, x, y, cardWidth(), CARD_HEIGHT)
                     && inside(mouseX, my, gridX(), gridY(), gridWidth(), gridHeight());
             if (over) nowHovered = f;
-            card(g, f, x, y, over, accent);
+            // Карточки за пределами списка не рисуем
+            if (y + CARD_HEIGHT >= gridY() && y <= gridY() + gridHeight()) card(g, f, x, y, over, accent);
         }
         g.disableScissor();
-        if (list.isEmpty()) Ui.draw(g, "Ничего не найдено", gridX() + 4, gridY() + 6, 150, 1, 0xFFAFC2E8);
+        if (list.isEmpty()) Ui.draw(g, "Ничего не найдено", gridX() + 4, gridY() + 6, 150, 1, 0xFFA1A1AA);
         if (max > 0) {
             int bar = (int) (gridHeight() * gridHeight() / (gridHeight() + max));
             int y = gridY() + (int) ((gridHeight() - bar) * shownScroll / max);
@@ -157,10 +175,10 @@ public class MenuScreen extends Screen {
         super.render(g, mouseX, my, partialTick);
 
         // Модель игрока, если сбоку хватает места
-        if (left >= 60 && minecraft.player != null) {
+        if (originX >= 75 * scale && minecraft.player != null) {
             float look = (float) Math.sin(System.currentTimeMillis() / 900.0) * 60;
             InventoryScreen.renderEntityInInventoryFollowsMouse(
-                    g, left / 2, top + panelHeight - 30, Math.min(50, left / 2), look, 0, minecraft.player);
+                    g, -38, panelHeight - 30, 45, look, 0, minecraft.player);
         }
         g.pose().popPose();
 
@@ -173,19 +191,19 @@ public class MenuScreen extends Screen {
 
     private void button(GuiGraphics g, int x, int y, String label, int mouseX, int mouseY) {
         boolean over = inside(mouseX, mouseY, x, y, 78, 16);
-        Ui.round(g, x, y, 78, 16, 5, over ? 0x60A8CCFF : 0x80081430);
+        Ui.round(g, x, y, 78, 16, 5, over ? 0x28FFFFFF : 0x14FFFFFF);
         Ui.draw(g, label, x + 8, y + 4, 64, 0.9f, 0xFFFFFFFF);
     }
 
     private void card(GuiGraphics g, Feature f, int x, int y, boolean over, int accent) {
         int w = cardWidth();
-        Ui.round(g, x, y, w, CARD_HEIGHT, 6, over ? 0xA0345A96 : 0x80223C70);
-        g.fill(x + 6, y, x + w - 6, y + 1, over ? accent : 0x50A8CCFF);
+        Ui.round(g, x, y, w, CARD_HEIGHT, 6, over ? 0x22FFFFFF : 0x0EFFFFFF);
+        g.fill(x + 6, y, x + w - 6, y + 1, over ? accent : 0x18FFFFFF);
         Ui.draw(g, f.title, x + 7, y + 7, w - 38, 0.95f, 0xFFFFFFFF);
 
         // Переключатель
         int sx = x + w - 27;
-        Ui.round(g, sx, y + 5, 21, 11, 5, f.on ? accent : 0xFF44516E);
+        Ui.round(g, sx, y + 5, 21, 11, 5, f.on ? accent : 0xFF3A3A42);
         Ui.round(g, f.on ? sx + 11 : sx + 1, y + 6, 9, 9, 4, 0xFFFFFFFF);
 
         float scale = 0.7f;
@@ -194,13 +212,17 @@ public class MenuScreen extends Screen {
         g.pose().translate(x + 7, y + 22, 0);
         g.pose().scale(scale, scale, 1);
         for (int i = 0; i < Math.min(2, lines.size()); i++) {
-            g.drawString(font, lines.get(i), 0, i * 11, 0xFFAFC2E8, false);
+            g.drawString(font, lines.get(i), 0, i * 11, 0xFFA1A1AA, false);
         }
         g.pose().popPose();
     }
 
     private static String describe(Feature f) {
         return switch (f) {
+            case BOOST -> "Снижает графику ради FPS.";
+            case HOTBAR -> "Тёмный хотбар с полосками.";
+            case SPIRITS -> "Частицы при движении (F5).";
+            case HOME -> "Тёмный стартовый экран.";
             case HUD -> "FPS, координаты и направление.";
             case TARGET -> "Здоровье существа под прицелом.";
             case KEYS -> "Показывает нажатые клавиши.";
@@ -208,7 +230,7 @@ public class MenuScreen extends Screen {
             case VIGNETTE -> "Красные края при низком здоровье.";
             case FROST -> "Иней, когда вы замерзаете.";
             case HEAT -> "Тёплый оттенок в жарких местах.";
-            case WATERMARK -> "Название и время сверху.";
+            case WATERMARK -> "FPS, TPS, пинг и время сверху.";
             case ACTIVE_LIST -> "Включённые эффекты справа.";
             case PARTICLES -> "Больше частиц при ударе.";
             case SWING -> "Цветная дуга при взмахе мечом.";
@@ -226,6 +248,7 @@ public class MenuScreen extends Screen {
             case SPLASH -> "Брызги, когда предмет падает в воду.";
             case CRAFT -> "Ингредиенты видны на верстаке.";
             case SMOKE -> "Дым костра сносит ветром.";
+            case SKY_COLOR -> "Оттенок выбирается в «Цвет».";
             case AURORA -> "Переливающиеся ленты в небе.";
             case AURORA_COLD -> "Сияние лишь там, где холодно.";
             case AURORA_ALWAYS -> "Сияние в любое время.";
@@ -248,9 +271,16 @@ public class MenuScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        mouseX = localX(mouseX);
+        mouseY = localY(mouseY);
         if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
+        // Перетаскивание за шапку, кроме поля поиска
+        if (inside(mouseX, mouseY, 0, 0, panelWidth - 146, 30)) {
+            dragging = true;
+            return true;
+        }
         for (Tab item : Tab.values()) {
-            if (inside(mouseX, mouseY, left + 4, tabY(item.ordinal()), 78, 19)) {
+            if (inside(mouseX, mouseY, left + 4, tabY(item.ordinal()), 78, 17)) {
                 tab = item;
                 search.setValue("");
                 scroll = shownScroll = 0;
@@ -258,7 +288,7 @@ public class MenuScreen extends Screen {
             }
         }
         if (inside(mouseX, mouseY, left + 4, bottomY(), 78, 16)) {
-            Settings.nextColor();
+            minecraft.setScreen(new ColorScreen(this));
             return true;
         }
         if (inside(mouseX, mouseY, left + 4, bottomY() + 19, 78, 16)) {
@@ -283,6 +313,21 @@ public class MenuScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (!dragging) return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        Settings.menuX += (float) dragX;
+        Settings.menuY += (float) dragY;
+        place();
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        dragging = false;
+        return super.mouseReleased(localX(mouseX), localY(mouseY), button);
     }
 
     @Override

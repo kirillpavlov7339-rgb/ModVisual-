@@ -67,7 +67,7 @@ public class Effects {
     private static void spawnParticles(Minecraft mc) {
         if (!Feature.LEAVES.on && !Feature.STEAM.on) return;
         RandomSource random = mc.level.random;
-        int attempts = (int) (1.5f * Param.WORLD_DENSITY.value);
+        int attempts = (int) (Param.WORLD_DENSITY.value);
         for (int i = 0; i < attempts; i++) {
             BlockPos pos = mc.player.blockPosition().offset(
                     random.nextInt(25) - 12, random.nextInt(13) - 4, random.nextInt(25) - 12);

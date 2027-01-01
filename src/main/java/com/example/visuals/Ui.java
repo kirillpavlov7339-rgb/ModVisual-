@@ -9,10 +9,12 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Общие элементы оформления: скруглённые панели и текст. */
 public class Ui {
+    private static final ResourceLocation HD = new ResourceLocation("visuals", "hd");
+
     public static Component text(String s) {
         var c = Component.literal(s);
         return Settings.Feature.FONT.on
-                ? c.withStyle(Style.EMPTY.withFont(new ResourceLocation("visuals", "hd")))
+                ? c.withStyle(Style.EMPTY.withFont(HD))
                 : c;
     }
 
@@ -29,8 +31,8 @@ public class Ui {
 
     /** «Стеклянная» панель: тёмно-синяя заливка и светлый блик сверху. */
     public static void glass(GuiGraphics g, int x, int y, int w, int h) {
-        round(g, x, y, w, h, 7, 0xB4152A52);
-        g.fill(x + 7, y, x + w - 7, y + 1, 0x80A8CCFF);
+        round(g, x, y, w, h, 7, 0xF0000000 | Settings.BACKGROUNDS[Settings.backgroundIndex()]);
+        g.fill(x + 7, y, x + w - 7, y + 1, 0x30FFFFFF);
     }
 
     /** Текст, который уменьшается, если не помещается в ширину. */

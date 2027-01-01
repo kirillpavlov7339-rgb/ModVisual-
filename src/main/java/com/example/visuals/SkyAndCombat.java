@@ -61,7 +61,7 @@ public class SkyAndCombat {
         RandomSource random = mc.level.random;
         // Ветер медленно меняет направление
         double angle = (mc.level.getGameTime() % 24000) / 600.0;
-        for (int i = 0; i < 120; i++) {
+        for (int i = 0; i < 60; i++) {
             BlockPos pos = mc.player.blockPosition().offset(
                     random.nextInt(25) - 12, random.nextInt(9) - 4, random.nextInt(25) - 12);
             BlockState state = mc.level.getBlockState(pos);

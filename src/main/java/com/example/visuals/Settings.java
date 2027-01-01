@@ -10,7 +10,7 @@ import java.util.Properties;
 /** Что включено и какой цвет. Сохраняется в config/visuals.properties. */
 public class Settings {
     public enum Tab {
-        SCREEN("Экран"), PLAYER("Игрок"), COMBAT("Бой"), WORLD("Мир"), SKY("Небо"), CAMERA("Камера"), MENU("Меню");
+        SCREEN("Экран"), PLAYER("Игрок"), COMBAT("Бой"), WORLD("Мир"), SKY("Небо"), CAMERA("Камера"), MENU("Меню"), FPS("FPS");
 
         public final String title;
 
@@ -18,6 +18,7 @@ public class Settings {
     }
 
     public enum Feature {
+        BOOST(Tab.FPS, "Оптимизация", false),
         HUD(Tab.SCREEN, "Инфо-панель"),
         TARGET(Tab.SCREEN, "Панель цели"),
         KEYS(Tab.SCREEN, "Клавиши WASD"),
@@ -25,9 +26,12 @@ public class Settings {
         VIGNETTE(Tab.SCREEN, "Виньетка урона"),
         FROST(Tab.SCREEN, "Иней при замерзании"),
         HEAT(Tab.SCREEN, "Тёплая дымка"),
-        WATERMARK(Tab.SCREEN, "Плашка сверху"),
+        WATERMARK(Tab.SCREEN, "Панель FPS и пинга"),
         ACTIVE_LIST(Tab.SCREEN, "Список функций"),
         HUD_SWAY(Tab.SCREEN, "Инерция HUD"),
+        HOTBAR(Tab.SCREEN, "Свой хотбар"),
+        SPIRITS(Tab.PLAYER, "Души за игроком"),
+        HOME(Tab.MENU, "Своё главное меню"),
         PARTICLES(Tab.COMBAT, "Частицы удара"),
         SWING(Tab.COMBAT, "След меча"),
         CRIT(Tab.COMBAT, "Вспышка крита"),
@@ -36,6 +40,7 @@ public class Settings {
         SMOKE(Tab.WORLD, "Дым костра с ветром"),
         RIPPLE(Tab.WORLD, "Рябь на воде"),
         GLASS_LIGHT(Tab.WORLD, "Блики витражей"),
+        SKY_COLOR(Tab.SKY, "Свой цвет неба", false),
         AURORA(Tab.SKY, "Полярное сияние"),
         AURORA_COLD(Tab.SKY, "Только в холодных биомах", false),
         AURORA_ALWAYS(Tab.SKY, "Всегда, даже днём", false),
@@ -53,7 +58,7 @@ public class Settings {
         SHAKE(Tab.CAMERA, "Тряска от взрывов"),
         ZOOM(Tab.CAMERA, "Зум (V)"),
         SLOTS(Tab.MENU, "Подсветка слотов"),
-        BLUR(Tab.MENU, "Размытие фона"),
+        BLUR(Tab.MENU, "Размытие фона", false),
         FONT(Tab.MENU, "HD-шрифт"),
         SOUNDS(Tab.MENU, "Звук наведения"),
         RAINBOW(Tab.MENU, "Радужный цвет", false),
@@ -74,7 +79,10 @@ public class Settings {
         }
     }
 
-    private static final int[] COLORS = {0x3B9CFF, 0x55FFFF, 0xFF55FF, 0x55FF55, 0xFFAA00, 0xFF5555, 0xFFFFFF};
+    private static final int[] COLORS = {0x8B7CFF, 0x3B9CFF, 0x55FFFF, 0xFF55FF, 0x55FF55, 0xFFAA00, 0xFF5555, 0xB0B0B8, 0xFF7AB6, 0x2DD4BF};
+    // Фон меню: графит, синий, фиолетовый, зелёный, бордовый
+    public static final int[] BACKGROUNDS = {0x121215, 0x10203F, 0x21163A, 0x0E2620, 0x2E1218};
+    private static int backgroundIndex = 0;
     private static int colorIndex = 0;
 
     /** Числовые настройки: название, минимум, максимум, значение по умолчанию. */
@@ -97,7 +105,9 @@ public class Settings {
         AURORA_BRIGHT("Яркость сияния", 30, 220, 120),
         AURORA_SPEED("Скорость сияния", 0.2f, 3, 1),
         AURORA_BANDS("Число лент", 1, 5, 3),
-        AURORA_PALETTE("Палитра сияния", 1, 3, 1);
+        AURORA_PALETTE("Палитра сияния", 1, 3, 1),
+        MENU_SCALE("Размер меню, %", 45, 100, 65),
+        SKY_STRENGTH("Цвет неба, сила %", 20, 95, 75);
 
         public final String title;
         public final float min, max, def;
@@ -114,7 +124,35 @@ public class Settings {
         public void set(float v) { value = Math.max(min, Math.min(max, v)); }
     }
 
+    public static float menuX, menuY;
+
+    // Небо: цвет в зените и у горизонта
+    public static final int[][] SKIES = {
+            {0x3A1C71, 0xFFAF7B}, {0x6A4C93, 0xFFB7D5}, {0x050818, 0x3B1E6D}, {0x1FA2A6, 0xC8FFE0}, {0x0B5ED7, 0x9BE7FF},
+            {0x25040A, 0xD7263D}, {0x0F2027, 0x2C7A5B}, {0x2B1055, 0xFF5FA2}, {0x41295A, 0xFF8008}, {0x1B1B2F, 0x8A8FA8}};
+    private static int skyIndex = 0;
+
+    public static int skyIndex() { return skyIndex; }
+
+    public static void setSky(int index) {
+        skyIndex = index;
+        Feature.SKY_COLOR.on = true;
+    }
+
+    private static int cachedColor;
+    private static long cachedAt;
+
+    // Цвет запрашивается тысячи раз за кадр, поэтому пересчитываем раз в 50 мс
     public static int color() {
+        long now = System.currentTimeMillis();
+        if (now - cachedAt >= 50) {
+            cachedAt = now;
+            cachedColor = computeColor();
+        }
+        return cachedColor;
+    }
+
+    private static int computeColor() {
         if (Feature.RAINBOW.on) {
             float hue = (System.currentTimeMillis() % 6000) / 6000f;
             return java.awt.Color.HSBtoRGB(hue, 0.65f, 1) & 0xFFFFFF;
@@ -138,7 +176,21 @@ public class Settings {
     /** Цвет фона панелей с выбранной прозрачностью. */
     public static int panel() { return (int) Param.HUD_ALPHA.value << 24; }
 
-    public static void nextColor() { colorIndex = (colorIndex + 1) % COLORS.length; }
+    public static int[] colors() { return COLORS; }
+
+    public static int colorIndex() { return colorIndex; }
+
+    public static int backgroundIndex() { return backgroundIndex; }
+
+    public static void setColor(int index) {
+        colorIndex = index;
+        // Иначе радуга или цвет по миру перекрыли бы выбор
+        Feature.RAINBOW.on = false;
+        Feature.ADAPTIVE.on = false;
+        cachedAt = 0;
+    }
+
+    public static void setBackground(int index) { backgroundIndex = index; }
 
     private static Path file() { return FMLPaths.CONFIGDIR.get().resolve("visuals.properties"); }
 
@@ -153,6 +205,10 @@ public class Settings {
             for (Param param : Param.values()) {
                 param.set(Float.parseFloat(p.getProperty(param.name(), Float.toString(param.def))));
             }
+            backgroundIndex = Math.floorMod(Integer.parseInt(p.getProperty("background", "0")), BACKGROUNDS.length);
+            skyIndex = Math.floorMod(Integer.parseInt(p.getProperty("sky", "0")), SKIES.length);
+            menuX = Float.parseFloat(p.getProperty("menuX", "0"));
+            menuY = Float.parseFloat(p.getProperty("menuY", "0"));
             colorIndex = Math.floorMod(Integer.parseInt(p.getProperty("color", "0")), COLORS.length);
         } catch (IOException | NumberFormatException e) {
             System.err.println("[visuals] Не удалось прочитать настройки: " + e.getMessage());
@@ -163,6 +219,10 @@ public class Settings {
         Properties p = new Properties();
         for (Feature f : Feature.values()) p.setProperty(f.name(), Boolean.toString(f.on));
         for (Param param : Param.values()) p.setProperty(param.name(), Float.toString(param.value));
+        p.setProperty("background", Integer.toString(backgroundIndex));
+        p.setProperty("sky", Integer.toString(skyIndex));
+        p.setProperty("menuX", Float.toString(menuX));
+        p.setProperty("menuY", Float.toString(menuY));
         p.setProperty("color", Integer.toString(colorIndex));
         try (var out = Files.newOutputStream(file())) {
             p.store(out, "Visuals");
